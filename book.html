@@ -7,7 +7,7 @@
   <meta name="description" content="Book your appointment online in under a minute.">
   <meta name="theme-color" content="#FAF6F0">
   <meta name="color-scheme" content="light">
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="manifest-booking.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -201,6 +201,11 @@ p { margin: 0; }
 .nav-link.active::before { content: ''; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--coral-500); }
 .nav-link .nav-badge { position: static; margin-left: auto; }
 .sidebar-foot { margin-top: auto; padding: 16px 12px 0; font-size: 12px; color: var(--lav-400); border-top: 1px solid rgba(255,255,255,0.08); }
+.cloud-row { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+#cloud-status { width: 8px; height: 8px; border-radius: 50%; background: #8FD9AE; flex: none; }
+#cloud-status[data-state=offline] { background: var(--coral-500); }
+.link-btn { margin-left: auto; background: none; border: 0; color: var(--lav-300); font-size: 12px; font-weight: 600; padding: 2px 0; text-decoration: underline; }
+.link-btn:hover { color: #fff; }
 .sidebar-foot strong { color: #fff; font-weight: 600; display: block; font-family: var(--font-display); font-size: 14px; }
 
 /* ---------------------------------------------------------------- Buttons */
@@ -709,6 +714,18 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 .date-badge .m { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--plum-500); }
 .date-badge .d { font-size: 18px; font-weight: 700; color: var(--plum-700); }
 
+/* Message client sheet */
+.nc-channels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 560px) { .nc-channels { grid-template-columns: repeat(4, 1fr); } }
+.nc-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 14px; border: 1px solid var(--line-2); background: #fff; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 13.5px; text-align: center; transition: border-color .15s, background .15s; min-height: 76px; justify-content: center; }
+.nc-btn .icon { color: var(--plum-500); width: 22px; height: 22px; }
+.nc-btn small { font-weight: 500; font-size: 11px; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-btn:hover { border-color: var(--plum-500); background: var(--lav-100); }
+.nc-btn.disabled { opacity: .45; cursor: not-allowed; }
+.nc-btn.disabled:hover { border-color: var(--line-2); background: #fff; }
+.badge-on { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--st-completed-bg); color: var(--st-completed); }
+.badge-on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--st-completed); }
+
 /* Settings */
 .settings-layout { display: grid; gap: 18px; }
 @media (min-width: 1024px) { .settings-layout { grid-template-columns: 220px 1fr; align-items: start; } }
@@ -878,7 +895,22 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 .bk-brand { text-align: center; font-size: 12px; color: var(--ink-3); padding: 26px 0 0; }
 .bk-brand a { color: inherit; }
 
+.bk-acct { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 13px; color: var(--ink-2); padding: 2px 2px 0; flex-wrap: wrap; }
+.bk-acct a { color: var(--bp); font-weight: 700; text-decoration: none; }
+.bk-acct a:hover { text-decoration: underline; }
+.bk-acct .icon { color: var(--ink-3); }
+.acct-h { font-family: var(--font-display); font-weight: 500; font-size: 21px; margin: 26px 2px 12px; }
+.acct-booking { display: flex; gap: 14px; padding: 14px 16px; align-items: flex-start; }
+.acct-booking .grow { flex: 1; min-width: 0; }
+.acct-booking .t { font-weight: 700; font-size: 15.5px; margin-top: 6px; }
+.acct-booking .s { font-size: 13.5px; color: var(--ink-2); }
+.acct-booking.past { opacity: .7; }
+.booking-body .date-badge { background: color-mix(in srgb, var(--bp) 10%, white); }
+.booking-body .date-badge .m { color: var(--bp); }
+.booking-body .date-badge .d { color: var(--bp); }
+
 </style>
+  <script src="bookeasy-config.js"></script>
   <script>
 /* ==========================================================================
    BookEasy – core.js
@@ -1071,15 +1103,15 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       booking: {
         enabled: true, minAdvanceHours: 2, maxAdvanceDays: 60, slotInterval: 15, bufferMinutes: 10,
         confirmation: 'manual', cancellationPolicy: 'Please give at least 24 hours notice if you need to cancel or reschedule.',
-        requireMessage: false,
+        requireMessage: false, allowCustomerChanges: true, cancelNoticeHours: 24,
       },
       appearance: {
         primary: '#4A2545', secondary: '#F08A6C',
         welcome: 'Book your next appointment in under a minute.',
         showAddress: true, showPhone: true, showEmail: true,
       },
-      notifications: { newBooking: true, upcoming: true, cancelled: true, rescheduled: true, newClient: true, upcomingHours: 24 },
-      integrations: { emailProvider: '', emailEndpoint: '' },
+      notifications: { newBooking: true, upcoming: true, cancelled: true, rescheduled: true, newClient: true, upcomingHours: 24, promptClient: true, autoEmail: false },
+      integrations: { notifyKey: '', countryCode: '' },
     },
     availability: {
       weekly: {
@@ -1766,6 +1798,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       email: 'hello@lumawellness.example', phone: '+34 600 123 456', address: 'Carrer de la Pau 12, 46002 Valencia', website: '',
       timezone: T.deviceTz(),
     });
+    d.settings.integrations.countryCode = '+34';
     d.settings.appearance.welcome = 'Welcome to Luma. Choose a treatment and pick a time that suits you.';
     const now = T.now(d.settings.business.timezone);
     const today = now.date;
@@ -1871,18 +1904,136 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
   };
 
   /* ----------------------------------------------------------------------
-     Integration points for future development (email/SMS).
-     These intentionally do NOT pretend to send anything.
+     Client messages – ready-written texts for WhatsApp, email and SMS.
+     The business owner reviews and sends them from their own apps.
      ---------------------------------------------------------------------- */
+  const M = (BE.messages = {});
+  M.EVENTS = {
+    confirmed: 'Booking confirmed',
+    rescheduled: 'Rescheduled',
+    cancelled: 'Cancelled',
+    declined: 'Request declined',
+    received: 'Request received',
+    reminder: 'Reminder',
+  };
+  /** Contact details for an appointment's client (linked client or online guest). */
+  M.contact = (a) => {
+    const c = R.client(a.clientId);
+    const g = a.guest || {};
+    const name = c ? R.clientName(c) : g.name || '';
+    return { name, first: (c ? c.firstName : name.split(' ')[0]) || '', email: (c && c.email) || g.email || '', phone: (c && c.phone) || g.phone || '' };
+  };
+  /** Phone → digits in international format for wa.me / sms (adds the default country code if missing). */
+  M.intlPhone = (phone) => {
+    let p = String(phone || '').trim().replace(/[^\d+]/g, '');
+    if (!p) return '';
+    if (p.startsWith('00')) p = '+' + p.slice(2);
+    if (!p.startsWith('+')) {
+      const cc = String(D().settings.integrations.countryCode || '').replace(/[^\d]/g, '');
+      if (cc) p = '+' + cc + p.replace(/^0+/, '');
+    }
+    return p;
+  };
+  M.hasCountryCode = (phone) => M.intlPhone(phone).startsWith('+');
+  M.bookingUrl = () => {
+    try { return /^https?:$/.test(location.protocol) ? new URL('book.html', location.href).href : ''; } catch (e) { return ''; }
+  };
+  /** Build the subject + text for an event. */
+  M.build = (event, a) => {
+    const b = D().settings.business;
+    const svc = R.service(a.serviceId);
+    const sname = svc ? svc.name : 'your appointment';
+    const who = M.contact(a);
+    const hi = `Hi${who.first ? ' ' + who.first : ''},`;
+    const when = `${T.fmtDate(a.date, 'long')} at ${T.fmtTime(a.start)}`;
+    const span = `${T.fmtDate(a.date, 'long')}, ${T.fmtTime(a.start)}–${T.fmtTime(R.endMin(a))}`;
+    const addr = b.address ? `\n${b.address.replace(/\n/g, ', ')}` : '';
+    const sign = `\n\n${b.name}${b.phone ? '\n' + b.phone : ''}`;
+    const ref = a.ref ? `\nReference: ${a.ref}` : '';
+    const policy = D().settings.booking.cancellationPolicy ? `\n\n${D().settings.booking.cancellationPolicy}` : '';
+    const url = M.bookingUrl();
+    const T_ = {
+      confirmed: [`Your appointment is confirmed – ${b.name}`, `${hi}\n\nYour appointment is confirmed:\n\n${sname}\n${span}${addr}${ref}${policy}\n\nSee you soon!${sign}`],
+      rescheduled: [`Your appointment has been moved – ${b.name}`, `${hi}\n\nYour appointment for ${sname} has been moved to a new time:\n\n${span}${addr}${ref}\n\nIf this time doesn't suit you, just reply to this message.${sign}`],
+      cancelled: [`Your appointment has been cancelled – ${b.name}`, `${hi}\n\nYour appointment for ${sname} on ${when} has been cancelled.${ref}\n\n${url ? `You can book a new time here: ${url}` : 'Reply to this message if you would like to book another time.'}${sign}`],
+      declined: [`About your booking request – ${b.name}`, `${hi}\n\nThank you for your booking request for ${sname} on ${when}. Unfortunately we can't confirm that time.${ref}\n\n${url ? `Please choose another time here: ${url}` : 'Reply to this message and we will find another time for you.'}${sign}`],
+      received: [`We received your booking request – ${b.name}`, `${hi}\n\nThank you! We've received your request for ${sname} on ${when}. We'll confirm it shortly.${ref}${sign}`],
+      reminder: [`Reminder: your appointment ${T.relDay(a.date) === 'Tomorrow' ? 'tomorrow' : 'on ' + T.fmtDate(a.date, 'day')} – ${b.name}`, `${hi}\n\nJust a friendly reminder of your appointment:\n\n${sname}\n${span}${addr}${ref}\n\nNeed to change it? Please let us know as soon as possible.${sign}`],
+    };
+    const [subject, text] = T_[event] || T_.confirmed;
+    return { subject, text };
+  };
+  /** Links that open the user's own apps with the message ready to send. */
+  M.links = (a, text, subject) => {
+    const who = M.contact(a);
+    const phone = M.intlPhone(who.phone);
+    const digits = phone.replace(/\D/g, '');
+    return {
+      whatsapp: digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : '',
+      email: who.email ? `mailto:${encodeURIComponent(who.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` : '',
+      sms: phone ? `sms:${phone}?&body=${encodeURIComponent(text)}` : '',
+    };
+  };
+  /** Remember the last message the owner opened for an appointment. */
+  M.markSent = (a, event, channel) => {
+    const x = R.appointment(a.id);
+    if (!x) return;
+    x.lastMessage = { event, channel, at: new Date().toISOString() };
+    store.save('message');
+  };
+
+  /* ----------------------------------------------------------------------
+     Automatic email (optional) – via the Vercel function api/notify.js
+     using Resend. Nothing is sent unless that function is deployed and
+     configured. See README › Automatic emails.
+     ---------------------------------------------------------------------- */
+  const apiUrl = () => (/^https?:$/.test(location.protocol) ? new URL('api/notify', location.href).href : '');
   BE.integrations = {
     email: {
-      isConfigured: () => false, // set to true once a backend endpoint exists
-      /** Implement with your backend (e.g. POST to /api/notify using Resend, Postmark, SendGrid). */
-      send: async (/* { to, subject, html } */) => ({ ok: false, reason: 'Email is not connected. Add a backend email service – see README › Integrations.' }),
+      status: null, // { configured, ownerAlerts } from the server, or { unavailable: true }
+      async check(force) {
+        if (this.status && !force) return this.status;
+        const url = apiUrl();
+        if (!url) return (this.status = { unavailable: true, reason: 'file' });
+        try {
+          const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+          const j = res.ok ? await res.json() : null;
+          this.status = j && typeof j.configured === 'boolean' ? j : { unavailable: true, reason: 'missing' };
+        } catch (e) { this.status = { unavailable: true, reason: 'missing' }; }
+        return this.status;
+      },
+      /** Server connected AND this dashboard has the send key. */
+      isConfigured() { return !!(this.status && this.status.configured && D().settings.integrations.notifyKey); },
+      /** Automatic client emails are switched on and ready. */
+      isAuto() { return this.isConfigured() && !!D().settings.notifications.autoEmail; },
+      async send({ to, subject, text }) {
+        if (!this.isConfigured()) return { ok: false, reason: 'Automatic email is not connected.' };
+        const b = D().settings.business;
+        try {
+          const res = await fetch(apiUrl(), {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-bookeasy-key': D().settings.integrations.notifyKey },
+            body: JSON.stringify({ type: 'client', to, subject, text, fromName: b.name, replyTo: b.email }),
+          });
+          const j = await res.json().catch(() => ({}));
+          return res.ok && j.ok ? { ok: true } : { ok: false, reason: j.error || `Email failed (${res.status}).` };
+        } catch (e) { return { ok: false, reason: 'Could not reach the email service. Check your connection.' }; }
+      },
+      /** Public booking page → alert the owner (fixed recipient set on the server). */
+      async alertOwner(request) {
+        const url = apiUrl();
+        if (!url) return { ok: false };
+        try {
+          const st = await this.check();
+          if (!st.ownerAlerts) return { ok: false };
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'owner-request', request }) });
+          const j = await res.json().catch(() => ({}));
+          return { ok: res.ok && !!j.ok };
+        } catch (e) { return { ok: false }; }
+      },
     },
     sms: {
       isConfigured: () => false,
-      send: async () => ({ ok: false, reason: 'SMS is not connected. Add a provider such as Twilio via a backend – see README › Integrations.' }),
+      send: async () => ({ ok: false, reason: 'Automatic SMS is not connected. Use the SMS button to send from your phone, or add a provider such as Twilio via a backend.' }),
     },
   };
 })(window);
@@ -1958,6 +2109,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     wifi: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>',
     lock: '<rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
     smartphone: '<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/>',
+    chat: '<path d="M4 19.5l1.3-3.9A8 8 0 1 1 8.5 19z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/>',
     star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   };
   UI.icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.info}</svg>`;
@@ -2334,6 +2486,433 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 </script>
   <script>
 /* ==========================================================================
+   BookEasy – cloud.js
+   Optional Supabase connection. Active only when bookeasy-config.js contains
+   a Supabase URL and publishable key; otherwise BookEasy runs in local mode.
+
+   - Owner dashboard: sign in, then all data syncs to the database
+     (CloudAdapter keeps the same in-memory store the app already uses).
+   - Live updates: bookings, cancellations and reschedules made by customers
+     appear in the dashboard automatically.
+   - Booking page & customer accounts use server functions (RPC) that
+     validate availability, prevent double bookings and protect privacy.
+   ========================================================================== */
+(function (global) {
+  'use strict';
+  const BE = global.BE;
+  const U = BE.util;
+  const cfg = global.BOOKEASY_CONFIG || {};
+  const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+
+  const Cloud = (BE.cloud = {
+    enabled: !!(cfg.supabaseUrl && cfg.supabaseKey),
+    slug: cfg.businessSlug || null,
+    client: null,
+    businessId: null,
+    adapter: null,
+  });
+
+  /* ---------------------------------------------------------------- SDK */
+  Cloud.loadSdk = () =>
+    new Promise((resolve, reject) => {
+      if (global.supabase && global.supabase.createClient) return resolve();
+      const s = document.createElement('script');
+      s.src = SDK_URL;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Could not load the online database library. Check your internet connection and try again.'));
+      document.head.appendChild(s);
+    });
+  Cloud.init = async () => {
+    if (Cloud.client) return Cloud.client;
+    await Cloud.loadSdk();
+    Cloud.client = global.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'bookeasy-auth' },
+    });
+    return Cloud.client;
+  };
+  /** Turn database errors into friendly messages ("BE_SLOT: Sorry…" → "Sorry…"). */
+  Cloud.friendly = (error) => {
+    const raw = (error && (error.message || error.error_description)) || String(error || 'Something went wrong.');
+    const m = raw.match(/BE_([A-Z]+):\s*(.*)$/s);
+    const e = new Error(m ? m[2] : /fetch|network/i.test(raw) ? 'No connection. Check your internet and try again.' : raw);
+    e.code = m ? m[1] : (error && error.code) || 'ERR';
+    return e;
+  };
+  Cloud.rpc = async (fn, args) => {
+    const { data, error } = await Cloud.client.rpc(fn, args || {});
+    if (error) throw Cloud.friendly(error);
+    return data;
+  };
+  Cloud.session = async () => {
+    const { data } = await Cloud.client.auth.getSession();
+    return data.session;
+  };
+  Cloud.pageUrl = (page) => new URL(page, location.href).href.split('#')[0].split('?')[0];
+
+  /* ---------------------------------------------------------------- Row mapping */
+  const toRec = {
+    services: (r) => Object.assign({}, r.data, { id: r.id }),
+    clients: (r) => { const o = Object.assign({}, r.data, { id: r.id }); if (r.user_id) o.hasAccount = true; else delete o.hasAccount; return o; },
+    appointments: (r) => Object.assign({}, r.data, {
+      id: r.id, clientId: r.client_id || null, serviceId: r.service_id, date: r.date, start: r.start_time,
+      duration: r.duration, buffer: r.buffer, status: r.status, ref: r.ref, customerId: r.customer_id || null,
+    }),
+  };
+  const toRow = {
+    services: (bid, s) => ({ business_id: bid, id: s.id, data: s, updated_at: new Date().toISOString() }),
+    clients: (bid, c) => { const d = Object.assign({}, c); delete d.hasAccount; return { business_id: bid, id: c.id, email: c.email ? String(c.email).trim().toLowerCase() : null, data: d, updated_at: new Date().toISOString() }; },
+    appointments: (bid, a) => ({
+      business_id: bid, id: a.id, client_id: a.clientId || null, service_id: a.serviceId || null, date: a.date, start_time: a.start,
+      duration: Number(a.duration), buffer: Number(a.buffer || 0), status: a.status, ref: a.ref || null, customer_id: a.customerId || null, data: a,
+    }),
+  };
+  const COLLS = ['services', 'clients', 'appointments'];
+
+  async function fetchAllRows(table, bid) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await Cloud.client.from(table).select('*').eq('business_id', bid).range(from, from + 999);
+      if (error) throw Cloud.friendly(error);
+      out.push(...data);
+      if (data.length < 1000) break;
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- Owner adapter */
+  class CloudAdapter {
+    constructor() { this.cache = null; this.synced = null; this.timer = null; this.busy = false; this.dirty = false; this.needsRefresh = false; this.listeners = []; }
+    available() { return true; }
+    /** Load the owner's business from the database. Returns null if the user owns none. */
+    async fetch() {
+      const { data: biz, error } = await Cloud.client.from('businesses').select('*').order('created_at').limit(1).maybeSingle();
+      if (error) throw Cloud.friendly(error);
+      if (!biz) return null;
+      Cloud.businessId = biz.id;
+      const [s, c, a] = await Promise.all(COLLS.map((t) => fetchAllRows(t, biz.id)));
+      const pd = biz.private_data || {};
+      const data = {
+        version: 1,
+        meta: Object.assign({ onboarded: true }, pd.meta || {}),
+        settings: biz.settings || {},
+        availability: biz.availability || {},
+        services: s.map(toRec.services), clients: c.map(toRec.clients), appointments: a.map(toRec.appointments),
+        notifications: pd.notifications || [], activity: pd.activity || [],
+      };
+      this.cache = data;
+      this.synced = snapshot(data);
+      return data;
+    }
+    load() { return this.cache ? U.clone(this.cache) : null; }
+    save(data) {
+      this.cache = data;
+      this.dirty = true;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.push(), 400);
+    }
+    clear() {}
+    pending() { return this.dirty || this.busy; }
+    /** Send only what changed since the last sync. */
+    async push() {
+      if (this.busy) { this.timer = setTimeout(() => this.push(), 300); return; }
+      if (!this.dirty) return;
+      this.busy = true; this.dirty = false;
+      const bid = Cloud.businessId;
+      const data = U.clone(this.cache);
+      const now = snapshot(data);
+      const prev = this.synced;
+      try {
+        // 1) business row (settings, availability, notifications…) – merge notifications created on the server meanwhile
+        if (now.business !== prev.business) {
+          const { data: cur, error: e1 } = await Cloud.client.from('businesses').select('private_data').eq('id', bid).single();
+          if (e1) throw e1;
+          const merged = mergeNotifications(data, (cur.private_data || {}).notifications || []);
+          const { error } = await Cloud.client.from('businesses').update({
+            settings: data.settings, availability: data.availability, updated_at: new Date().toISOString(),
+            private_data: { notifications: merged, activity: (data.activity || []).slice(0, 200), meta: data.meta },
+          }).eq('id', bid);
+          if (error) throw error;
+          if (merged.length !== (data.notifications || []).length) { this.cache.notifications = merged; this.needsRefresh = true; }
+        }
+        // 2) upserts: services → clients → appointments (cancellations first, so freed times can be reused)
+        for (const coll of COLLS) {
+          let rows = data[coll].filter((r) => prev[coll].get(r.id) !== now[coll].get(r.id)).map((r) => toRow[coll](bid, r));
+          if (coll === 'appointments') rows.sort((x, y) => (x.status === 'cancelled' ? -1 : 0) - (y.status === 'cancelled' ? -1 : 0));
+          for (let i = 0; i < rows.length; i += 200) {
+            const chunk = rows.slice(i, i + 200);
+            const { error } = await Cloud.client.from(coll).upsert(chunk, { onConflict: 'business_id,id' });
+            if (error) throw error;
+          }
+        }
+        // 3) deletes: appointments → clients → services
+        for (const coll of COLLS.slice().reverse()) {
+          const gone = [...prev[coll].keys()].filter((id) => !now[coll].has(id));
+          for (let i = 0; i < gone.length; i += 200) {
+            const { error } = await Cloud.client.from(coll).delete().eq('business_id', bid).in('id', gone.slice(i, i + 200));
+            if (error) throw error;
+          }
+        }
+        this.synced = now;
+        Cloud.setStatus('synced');
+      } catch (err) {
+        const e = Cloud.friendly(err);
+        if (e.code === 'OVERLAP') {
+          BE.ui.toast('That time was just taken (for example by an online booking). Your calendar has been refreshed.', { type: 'error', duration: 7000 });
+          this.busy = false;
+          await Cloud.refresh(true);
+          return;
+        }
+        this.dirty = true;
+        Cloud.setStatus('offline');
+        BE.ui.toast(/connection/i.test(e.message) ? 'You seem to be offline – changes will sync when you reconnect.' : 'Could not save to the database: ' + e.message, { type: 'error', duration: 6000 });
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.push(), 10000);
+      } finally {
+        this.busy = false;
+      }
+      if (this.dirty) { clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 300); }
+      else if (this.needsRefresh) { this.needsRefresh = false; Cloud.refresh(); }
+    }
+  }
+  function snapshot(d) {
+    const out = { business: JSON.stringify([d.settings, d.availability, d.notifications, (d.activity || []).slice(0, 200), d.meta]) };
+    COLLS.forEach((c) => (out[c] = new Map((d[c] || []).map((r) => [r.id, JSON.stringify(c === 'clients' ? Object.assign({}, r, { hasAccount: undefined }) : r)]))));
+    return out;
+  }
+  function mergeNotifications(local, server) {
+    const ids = new Set((local.notifications || []).map((n) => n.id));
+    const clearedAt = (local.meta && local.meta.notificationsClearedAt) || '';
+    const extra = server.filter((n) => !ids.has(n.id) && (!clearedAt || (n.createdAt || '') > clearedAt));
+    return (local.notifications || []).concat(extra).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 300);
+  }
+  Cloud.CloudAdapter = CloudAdapter;
+
+  /** Re-load everything from the database (after live updates or conflicts). */
+  Cloud.refresh = U.debounce(async (force) => {
+    const ad = Cloud.adapter;
+    if (!ad) return;
+    if (ad.pending() && !force) { ad.needsRefresh = true; return; }
+    try {
+      const before = JSON.stringify(ad.cache);
+      await ad.fetch();
+      if (JSON.stringify(ad.cache) !== before) BE.store.reload();
+      Cloud.setStatus('synced');
+    } catch (e) { Cloud.setStatus('offline'); }
+  }, 500);
+
+  Cloud.subscribe = () => {
+    if (Cloud.channel) Cloud.client.removeChannel(Cloud.channel);
+    const filter = `business_id=eq.${Cloud.businessId}`;
+    Cloud.channel = Cloud.client.channel('bookeasy-owner')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter }, () => Cloud.refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clients', filter }, () => Cloud.refresh())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'businesses', filter: `id=eq.${Cloud.businessId}` }, () => Cloud.refresh())
+      .subscribe();
+    // Fallback when realtime isn't available: refresh when the app comes back to the foreground
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Cloud.refresh(); });
+    window.addEventListener('online', () => { if (Cloud.adapter && Cloud.adapter.dirty) Cloud.adapter.push(); Cloud.refresh(); });
+  };
+
+  Cloud.status = 'synced';
+  Cloud.setStatus = (s) => {
+    Cloud.status = s;
+    const el = document.getElementById('cloud-status');
+    if (el) { el.dataset.state = s; el.title = s === 'offline' ? 'Not synced – will retry' : 'All changes saved online'; }
+  };
+
+  /* ---------------------------------------------------------------- Owner sign-in & boot */
+  Cloud.signOut = async () => {
+    const ok = await BE.ui.confirm({ title: 'Sign out?', message: 'Your data stays safely in the online database.', confirmLabel: 'Sign out', danger: false, icon: 'lock' });
+    if (!ok) return;
+    if (Cloud.adapter && Cloud.adapter.pending()) await Cloud.adapter.push();
+    await Cloud.client.auth.signOut();
+    location.hash = '';
+    location.reload();
+  };
+
+  Cloud.ownerBoot = async () => {
+    const root = document.getElementById('app');
+    try {
+      await Cloud.init();
+    } catch (e) {
+      root.innerHTML = authShell(`<div class="banner banner-warn">${BE.ui.icon('alert')}<div class="txt">${U.esc(e.message)}</div></div><button class="btn btn-primary btn-block" onclick="location.reload()">Try again</button>`);
+      return;
+    }
+    Cloud.client.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setTimeout(() => Cloud.newPasswordDialog(), 300);
+    });
+    const session = await Cloud.session();
+    if (!session) return Cloud.ownerLogin();
+    await Cloud.ownerStart(session);
+  };
+
+  Cloud.ownerStart = async (session) => {
+    const root = document.getElementById('app');
+    root.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+    const ad = new CloudAdapter();
+    let data;
+    try { data = await ad.fetch(); } catch (e) {
+      root.innerHTML = authShell(`<div class="banner banner-warn">${BE.ui.icon('alert')}<div class="txt">${U.esc(e.message)}</div></div><button class="btn btn-primary btn-block" onclick="location.reload()">Try again</button>`);
+      return;
+    }
+    if (!data) {
+      // No business for this account: either first-time setup, or a customer account
+      let pub = null;
+      try { pub = await Cloud.rpc('get_public_business', { p_slug: Cloud.slug }); } catch (e) {}
+      if (pub) {
+        root.innerHTML = authShell(`<h2 class="display" style="font-size:24px;margin-bottom:8px">This is a customer account</h2>
+          <p class="muted" style="margin-bottom:18px">${U.esc(session.user.email)} isn't the owner of ${U.esc((pub.settings.business || {}).name || 'this business')}. Customers can manage their bookings on the account page.</p>
+          <a class="btn btn-primary btn-block" href="account.html">Go to my bookings</a>
+          <button class="btn btn-ghost btn-block" style="margin-top:8px" id="au-out">Sign out</button>`);
+        root.querySelector('#au-out').onclick = async () => { await Cloud.client.auth.signOut(); location.reload(); };
+        return;
+      }
+      return Cloud.ownerSetup(session, ad);
+    }
+    Cloud.adapter = ad;
+    BE.store.init(ad);
+    BE.app.mount();
+    Cloud.subscribe();
+  };
+
+  Cloud.ownerSetup = (session, ad) => {
+    const root = document.getElementById('app');
+    root.innerHTML = `<div class="onboard"><div class="onboard-card view-enter">
+      <img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM2QjNDNjYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjNEEyNTQ1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJCMTIyOSIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZ2xvdyIgY3g9IjAuODUiIGN5PSIwLjEyIiByPSIwLjYiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMC41NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTYiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExNiIgZmlsbD0idXJsKCNnbG93KSIvPgogIDxyZWN0IHg9IjEyMCIgeT0iMTQwIiB3aWR0aD0iMjcyIiBoZWlnaHQ9IjI0NCIgcng9IjQ4IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZERjkiIHN0cm9rZS13aWR0aD0iMjgiLz4KICA8cGF0aCBkPSJNMTIwIDIxNGgyNzIiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIvPgogIDxwYXRoIGQ9Ik0xOTAgMTEydjYwTTMyMiAxMTJ2NjAiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBhdGggZD0iTTE5NiAyOTZsNDAgMzggODItODYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0YwOEE2QyIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" alt="" onerror="this.style.display='none'">
+      <h1>Welcome</h1><div class="tag">You're the owner of this BookEasy</div>
+      <p class="lead">Signed in as <strong>${U.esc(session.user.email)}</strong>. Your data will be saved online and synced across your devices. How would you like to begin?</p>
+      <div class="onboard-options">
+        <button class="onboard-opt" data-act="demo"><div class="ic">${BE.ui.icon('sparkles', 'icon-lg')}</div><div><div class="t">Explore with sample data</div><div class="s">A demo studio with clients, services and appointments. Clear it any time.</div></div></button>
+        <button class="onboard-opt alt" data-act="fresh"><div class="ic">${BE.ui.icon('building', 'icon-lg')}</div><div><div class="t">Start with my business</div><div class="s">Begin with a clean slate.</div></div></button>
+      </div><div class="onboard-foot">Created by Digital Studio Co.</div></div></div>`;
+    root.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
+      root.querySelectorAll('[data-act]').forEach((x) => (x.disabled = true));
+      b.querySelector('.t').textContent = 'Setting up…';
+      const data = b.dataset.act === 'demo' ? BE.demo.build() : BE.defaults();
+      data.meta.onboarded = true;
+      if (!data.settings.business.email) data.settings.business.email = session.user.email;
+      try {
+        Cloud.businessId = await Cloud.rpc('create_business', { p_settings: data.settings, p_availability: data.availability });
+      } catch (e) {
+        BE.ui.toast(e.message, { type: 'error', duration: 7000 });
+        root.querySelectorAll('[data-act]').forEach((x) => (x.disabled = false));
+        b.querySelector('.t').textContent = b.dataset.act === 'demo' ? 'Explore with sample data' : 'Start with my business';
+        return;
+      }
+      ad.cache = data;
+      ad.synced = snapshot(BE.defaults());
+      ad.synced.business = '';
+      Cloud.adapter = ad;
+      BE.store.init(ad);
+      BE.store.save('setup');
+      BE.app.mount();
+      Cloud.subscribe();
+      if (b.dataset.act === 'fresh') { location.hash = '#/settings?tab=business'; BE.ui.toast('Welcome! Start by adding your business details.', { type: 'info' }); }
+      else BE.ui.toast('Sample data loaded and saved online.');
+    }));
+  };
+
+  function authShell(inner) {
+    return `<div class="onboard"><div class="onboard-card view-enter" style="max-width:420px">
+      <img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM2QjNDNjYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjNEEyNTQ1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJCMTIyOSIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZ2xvdyIgY3g9IjAuODUiIGN5PSIwLjEyIiByPSIwLjYiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMC41NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTYiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExNiIgZmlsbD0idXJsKCNnbG93KSIvPgogIDxyZWN0IHg9IjEyMCIgeT0iMTQwIiB3aWR0aD0iMjcyIiBoZWlnaHQ9IjI0NCIgcng9IjQ4IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZERjkiIHN0cm9rZS13aWR0aD0iMjgiLz4KICA8cGF0aCBkPSJNMTIwIDIxNGgyNzIiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIvPgogIDxwYXRoIGQ9Ik0xOTAgMTEydjYwTTMyMiAxMTJ2NjAiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBhdGggZD0iTTE5NiAyOTZsNDAgMzggODItODYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0YwOEE2QyIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" alt="" onerror="this.style.display='none'">
+      <h1 style="font-size:34px">BookEasy</h1><div class="tag" style="margin-bottom:22px">Less admin. More business.</div>
+      <div class="card card-pad" style="text-align:left">${inner}</div>
+      <div class="onboard-foot">Created by Digital Studio Co.</div></div></div>`;
+  }
+  Cloud.authShell = authShell;
+
+  /** Shared sign-in / sign-up form (used by the owner dashboard and the customer account page). */
+  Cloud.authForm = (container, { mode = 'signin', audience = 'owner', redirect, onSignedIn, signupFields = false, intro = '' }) => {
+    const ic = BE.ui.icon;
+    const render = () => {
+      container.innerHTML = `${intro}
+        <div class="segmented" style="width:100%;margin-bottom:16px"><button type="button" data-m="signin" class="${mode === 'signin' ? 'active' : ''}" style="flex:1">Sign in</button><button type="button" data-m="signup" class="${mode === 'signup' ? 'active' : ''}" style="flex:1">${audience === 'owner' ? 'Create owner account' : 'Create account'}</button></div>
+        <form class="form" novalidate autocomplete="on">
+          ${mode === 'signup' && signupFields ? `<div class="form-row cols-2">${BE.ui.field({ label: 'First name', name: 'first', required: true, attrs: 'autocomplete="given-name" maxlength="60"' })}${BE.ui.field({ label: 'Last name', name: 'last', attrs: 'autocomplete="family-name" maxlength="60"' })}</div>${BE.ui.field({ label: 'Phone', name: 'phone', type: 'tel', attrs: 'autocomplete="tel" inputmode="tel" maxlength="30"' })}` : ''}
+          ${BE.ui.field({ label: 'Email', name: 'email', type: 'email', required: true, value: Cloud._lastEmail || '', attrs: 'autocomplete="email" inputmode="email"' })}
+          ${BE.ui.field({ label: 'Password', name: 'password', type: 'password', required: true, attrs: `autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="8"`, hint: mode === 'signup' ? 'At least 8 characters.' : '' })}
+          <button type="submit" class="btn btn-primary btn-lg btn-block">${mode === 'signup' ? 'Create account' : 'Sign in'}</button>
+          ${mode === 'signin' ? `<div class="btn-row" style="justify-content:space-between"><button type="button" class="btn btn-ghost btn-sm" data-forgot>Forgot password?</button>${audience === 'customer' ? `<button type="button" class="btn btn-ghost btn-sm" data-magic>${ic('mail', 'icon-sm')}Email me a sign-in link</button>` : ''}</div>` : ''}
+          <div id="au-msg"></div>
+        </form>`;
+      container.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { mode = b.dataset.m; render(); }));
+      const form = container.querySelector('form');
+      BE.ui.clearErrorsOnInput(form);
+      const msg = (html, type = 'info') => (container.querySelector('#au-msg').innerHTML = `<div class="banner ${type === 'error' ? 'banner-warn' : 'banner-info'}" style="margin:0">${ic(type === 'error' ? 'alert' : 'info')}<div class="txt">${html}</div></div>`);
+      const email = () => form.querySelector('[name=email]').value.trim();
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const rules = { email: (v) => (!U.isEmail(v) ? 'Enter a valid email address.' : ''), password: (v) => (v.length < 8 ? 'At least 8 characters.' : '') };
+        if (mode === 'signup' && signupFields) { rules.first = (v) => (!v.trim() ? 'Enter your first name.' : ''); rules.phone = (v) => (v.trim() && !U.isPhone(v) ? 'Enter a valid phone number.' : ''); }
+        const d = BE.ui.validate(form, rules);
+        if (!d) return;
+        Cloud._lastEmail = d.email.trim();
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px"></span>';
+        try {
+          if (mode === 'signin') {
+            const { data, error } = await Cloud.client.auth.signInWithPassword({ email: d.email.trim(), password: d.password });
+            if (error) throw error;
+            onSignedIn(data.session);
+          } else {
+            const meta = signupFields ? { first_name: d.first.trim(), last_name: (d.last || '').trim(), phone: (d.phone || '').trim() } : {};
+            const { data, error } = await Cloud.client.auth.signUp({ email: d.email.trim(), password: d.password, options: { emailRedirectTo: redirect, data: meta } });
+            if (error) throw error;
+            if (data.session) onSignedIn(data.session, meta);
+            else { msg(`Almost done! We sent a confirmation link to <strong>${U.esc(d.email.trim())}</strong>. Open it to activate your account, then sign in.`); btn.disabled = false; btn.textContent = 'Create account'; }
+          }
+        } catch (err) {
+          const m = err.message || '';
+          msg(/invalid login/i.test(m) ? 'Wrong email or password.' : /not confirmed/i.test(m) ? 'Please confirm your email first – check your inbox for the link.' : /already registered/i.test(m) ? 'This email already has an account. Sign in instead.' : /rate limit/i.test(m) ? 'Too many emails sent. Please wait a few minutes and try again.' : U.esc(Cloud.friendly(err).message), 'error');
+          btn.disabled = false; btn.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+        }
+      };
+      const forgot = form.querySelector('[data-forgot]');
+      if (forgot) forgot.onclick = async () => {
+        if (!U.isEmail(email())) return msg('Enter your email above first, then press “Forgot password?” again.', 'error');
+        const { error } = await Cloud.client.auth.resetPasswordForEmail(email(), { redirectTo: redirect });
+        msg(error ? U.esc(error.message) : `If an account exists for <strong>${U.esc(email())}</strong>, a password reset link is on its way.`, error ? 'error' : 'info');
+      };
+      const magic = form.querySelector('[data-magic]');
+      if (magic) magic.onclick = async () => {
+        if (!U.isEmail(email())) return msg('Enter your email above first.', 'error');
+        const { error } = await Cloud.client.auth.signInWithOtp({ email: email(), options: { emailRedirectTo: redirect, shouldCreateUser: true } });
+        msg(error ? U.esc(error.message) : `Check your inbox – we sent a sign-in link to <strong>${U.esc(email())}</strong>.`, error ? 'error' : 'info');
+      };
+    };
+    render();
+  };
+
+  Cloud.ownerLogin = () => {
+    const root = document.getElementById('app');
+    root.innerHTML = authShell('<div id="au"></div>');
+    Cloud.authForm(root.querySelector('#au'), {
+      audience: 'owner', redirect: Cloud.pageUrl('index.html'),
+      intro: '<h2 style="font-size:19px;margin-bottom:4px">Business dashboard</h2><p class="muted small" style="margin-bottom:16px">Sign in to manage your appointments. The first account created becomes the business owner.</p>',
+      onSignedIn: (session) => Cloud.ownerStart(session),
+    });
+  };
+
+  Cloud.newPasswordDialog = () => {
+    const m = BE.ui.modal({
+      title: 'Choose a new password', size: 'narrow', dismissible: false,
+      body: `<form class="form" novalidate>${BE.ui.field({ label: 'New password', name: 'pw', type: 'password', required: true, attrs: 'autocomplete="new-password" minlength="8"', hint: 'At least 8 characters.' })}</form>`,
+      footer: '<button class="btn btn-primary" data-ok>Save password</button>',
+    });
+    m.foot.querySelector('[data-ok]').onclick = async () => {
+      const d = BE.ui.validate(m.body.querySelector('form'), { pw: (v) => (v.length < 8 ? 'At least 8 characters.' : '') });
+      if (!d) return;
+      const { error } = await Cloud.client.auth.updateUser({ password: d.pw });
+      if (error) return BE.ui.toast(error.message, { type: 'error' });
+      m.close();
+      BE.ui.toast('Password updated.');
+    };
+  };
+})(window);
+
+</script>
+  <script>
+/* ==========================================================================
    BookEasy – booking.js (public booking page)
    Customer flow: service → date → time → details → review → confirmation.
 
@@ -2357,6 +2936,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 
   async function boot() {
     root = document.getElementById('book');
+    if (BE.cloud && BE.cloud.enabled) return bootCloud();
     store.init();
     const hasLocal = store.exists() && store.data.meta.onboarded && store.data.services.some((s) => s.active && s.bookable !== false);
     if (!hasLocal) {
@@ -2383,6 +2963,51 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     render();
   }
 
+  /* ---------- Online mode (Supabase) */
+  const Cloud = BE.cloud;
+  async function bootCloud() {
+    st.mode = 'cloud';
+    try {
+      await Cloud.init();
+      await loadPublic();
+      const session = await Cloud.session();
+      if (session) {
+        st.user = session.user;
+        try { st.profile = await Cloud.rpc('customer_profile', { p_slug: Cloud.slug }); } catch (e) {}
+        const p = st.profile || {};
+        st.details = { name: [p.firstName, p.lastName].filter(Boolean).join(' '), email: session.user.email, phone: p.phone || '', message: '' };
+      }
+      const q = new URLSearchParams(location.search);
+      if (q.get('reschedule') && session) {
+        st.reschedule = { id: q.get('reschedule'), ref: q.get('ref') || '', was: q.get('was') || '' };
+        st.serviceId = q.get('service');
+        st.step = 1;
+        if (!BE.repo.service(st.serviceId)) { st.reschedule = null; st.step = 0; UI.toast('That service can no longer be booked online. Please contact us to change your booking.', { type: 'info', duration: 6000 }); }
+      } else if (q.get('service') && BE.repo.service(q.get('service'))) { st.serviceId = q.get('service'); st.step = 1; }
+    } catch (e) {
+      root.innerHTML = `<div class="bk">${UI.empty({ icon: 'alert', title: 'Booking is temporarily unavailable', text: U.esc(e.message), action: '<button class="btn btn-primary" onclick="location.reload()">Try again</button>' })}</div>`;
+      return;
+    }
+    applyBrand();
+    render();
+  }
+  async function loadPublic() {
+    const pub = await Cloud.rpc('get_public_business', { p_slug: Cloud.slug });
+    if (!pub) { st.mode = 'none'; store.init(new BE.adapters.MemoryAdapter()); return; }
+    const mem = new BE.adapters.MemoryAdapter();
+    store.init(mem);
+    const d = BE.defaults();
+    d.meta.onboarded = true;
+    Object.keys(pub.settings || {}).forEach((k) => Object.assign(d.settings[k], pub.settings[k]));
+    d.availability = Object.assign(d.availability, pub.availability || {});
+    d.services = (pub.services || []).map((s) => Object.assign({ active: true, bookable: true }, s));
+    d.appointments = (pub.busy || []).map((b) => ({ id: b.id, date: b.date, start: b.start, duration: Number(b.duration), buffer: Number(b.buffer || 0), status: 'confirmed', serviceId: null }));
+    store.data = d;
+    mem.save(d);
+  }
+  const visibleSteps = () => (st.reschedule ? [1, 2, 4] : [0, 1, 2, 3, 4]);
+  const slotOpts = () => (st.reschedule ? { ignoreId: st.reschedule.id } : undefined);
+
   async function loadSnapshot() {
     if (!/^https?:$/.test(location.protocol)) return null;
     try {
@@ -2401,6 +3026,8 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     if (/^#[0-9a-f]{6}$/i.test(ap.primary)) b.setProperty('--bp', ap.primary);
     if (/^#[0-9a-f]{6}$/i.test(ap.secondary)) b.setProperty('--bs', ap.secondary);
     document.title = `Book with ${store.data.settings.business.name}`;
+    const appTitle = document.querySelector('meta[name=apple-mobile-web-app-title]');
+    if (appTitle && store.data.settings.business.name) appTitle.content = store.data.settings.business.name.slice(0, 24);
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta) meta.content = '#FAF6F0';
   }
@@ -2416,7 +3043,8 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       ap.showPhone && b.phone ? `<a href="tel:${U.esc(U.normPhone(b.phone))}">${ic('phone')}${U.esc(b.phone)}</a>` : '',
       ap.showEmail && b.email ? `<a href="mailto:${U.esc(b.email)}">${ic('mail')}${U.esc(b.email)}</a>` : '',
     ].filter(Boolean).join('');
-    return `<header class="bk-head">
+    const acct = st.mode === 'cloud' ? `<div class="bk-acct">${st.user ? `${ic('users', 'icon-sm')}<span>Signed in as <strong>${U.esc(st.user.email)}</strong></span><a href="account.html">My bookings</a>` : `<span>Booked with us before?</span><a href="account.html">Sign in</a>`}</div>` : '';
+    return `${acct}<header class="bk-head">
       <div class="bk-logo" style="${b.logo ? `background-image:url('${b.logo}')` : ''}">${b.logo ? '' : U.esc((b.name || 'B')[0])}</div>
       <h1>${U.esc(b.name)}</h1>
       ${ap.welcome ? `<p class="welcome">${U.esc(ap.welcome)}</p>` : ''}
@@ -2437,24 +3065,30 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     }
     if (st.result) return renderDone();
     root.innerHTML = `<div class="bk">${st.step === 0 ? header() : ''}
-      <div class="bk-progress" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i <= st.step ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="bk-step-label">Step ${st.step + 1} of ${STEPS.length} · ${STEPS[st.step]}</div>
+      ${st.reschedule ? `<div class="banner banner-info">${ic('move')}<div class="txt">Choosing a new time for booking <strong>${U.esc(st.reschedule.ref)}</strong>${st.reschedule.was ? ` (currently ${U.esc(st.reschedule.was)})` : ''}.</div></div>` : ''}
+      <div class="bk-progress" aria-hidden="true">${visibleSteps().map((i) => `<i class="${i <= st.step ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="bk-step-label">Step ${visibleSteps().indexOf(st.step) + 1} of ${visibleSteps().length} · ${STEPS[st.step]}</div>
       <div class="bk-panel ${st.dir < 0 ? 'back' : ''}" id="bk-panel"></div>
       ${brandFoot}</div>
       <div class="bk-footer"><div class="bk-footer-inner">
         ${st.step > 0 ? `<button class="btn btn-secondary btn-lg" id="bk-back" aria-label="Back">${ic('arrow-left')}</button>` : ''}
         <div class="sel" id="bk-sel"></div>
-        <button class="btn btn-brand btn-lg" id="bk-next">${st.step === 4 ? 'Send request' : 'Continue'}${ic(st.step === 4 ? 'send' : 'arrow', 'icon-sm')}</button>
+        <button class="btn btn-brand btn-lg" id="bk-next">${st.step === 4 ? (st.reschedule ? 'Confirm new time' : 'Send request') : 'Continue'}${ic(st.step === 4 ? 'send' : 'arrow', 'icon-sm')}</button>
       </div></div>`;
     const panel = root.querySelector('#bk-panel');
     [stepService, stepDate, stepTime, stepDetails, stepReview][st.step](panel);
     const back = root.querySelector('#bk-back');
-    if (back) back.onclick = () => go(st.step - 1);
+    if (back) back.onclick = () => { if (st.reschedule && st.step === 1) location.href = 'account.html'; else go(st.step - 1); };
     root.querySelector('#bk-next').onclick = next;
     updateFooter();
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   }
-  function go(step) { st.dir = step > st.step ? 1 : -1; st.step = step; render(); }
+  function go(step) {
+    const vis = visibleSteps();
+    if (!vis.includes(step)) step = step > st.step ? vis.find((x) => x > step) : [...vis].reverse().find((x) => x < step);
+    if (step == null) return;
+    st.dir = step > st.step ? 1 : -1; st.step = step; render();
+  }
   function updateFooter() {
     const s = svc();
     const sel = root.querySelector('#bk-sel');
@@ -2508,7 +3142,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const today = T.today();
     const maxDays = Number(store.data.settings.booking.maxAdvanceDays) || 60;
     const lastDay = T.addDays(today, maxDays);
-    const avail = new Set(BE.avail.availableDates(s.id, today, maxDays + 1));
+    const avail = new Set(BE.avail.availableDates(s.id, today, maxDays + 1, slotOpts()));
     if (!st.month) st.month = T.startOfMonth(st.date || [...avail][0] || today);
     const first = st.month;
     const ws = store.data.settings.business.weekStartsOn;
@@ -2540,7 +3174,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 
   /* ---------- Step 3: time */
   function stepTime(p) {
-    const slots = BE.avail.slots(st.date, st.serviceId);
+    const slots = BE.avail.slots(st.date, st.serviceId, slotOpts());
     if (st.start && !slots.includes(st.start)) st.start = null;
     const groups = [['Morning', 'sun', (m) => m < 720], ['Afternoon', 'coffee', (m) => m >= 720 && m < 1020], ['Evening', 'clock', (m) => m >= 1020]];
     p.innerHTML = `<h2 class="bk-title">Choose a time</h2><p class="muted" style="margin:-8px 0 16px">${T.fmtDate(st.date, 'long')}</p>
@@ -2560,7 +3194,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     p.innerHTML = `<h2 class="bk-title">Your details</h2>
       <form class="form" id="bk-form" novalidate autocomplete="on">
         ${UI.field({ label: 'Full name', name: 'name', value: d.name, required: true, attrs: 'autocomplete="name" maxlength="80" enterkeyhint="next"' })}
-        ${UI.field({ label: 'Email', name: 'email', type: 'email', value: d.email, required: true, attrs: 'autocomplete="email" inputmode="email" maxlength="120" enterkeyhint="next"' })}
+        ${UI.field({ label: 'Email', name: 'email', type: 'email', value: d.email, required: true, attrs: `autocomplete="email" inputmode="email" maxlength="120" enterkeyhint="next" ${st.user ? 'readonly' : ''}`, hint: st.user ? 'Your account email – the booking appears in your account.' : '' })}
         ${UI.field({ label: 'Phone', name: 'phone', type: 'tel', value: d.phone, required: true, attrs: 'autocomplete="tel" inputmode="tel" maxlength="30" enterkeyhint="next"' })}
         ${UI.field({ label: 'Message (optional)', name: 'message', type: 'textarea', value: d.message, rows: 3, placeholder: 'Anything we should know before your visit?' })}
         <p class="tiny muted">Your details are only used to manage this booking.</p>
@@ -2577,14 +3211,14 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const bk = store.data.settings.booking;
     p.innerHTML = `<h2 class="bk-title">Review your request</h2>
       <div class="bk-summary">
-        <div class="row">${ic('sparkles')}<div class="grow"><strong>${U.esc(s.name)}</strong><div class="small muted">${T.fmtDuration(Number(s.duration))} · ${Number(s.price) ? U.money(s.price) : 'Free'}</div></div><button data-go="0">Change</button></div>
+        <div class="row">${ic('sparkles')}<div class="grow"><strong>${U.esc(s.name)}</strong><div class="small muted">${T.fmtDuration(Number(s.duration))} · ${Number(s.price) ? U.money(s.price) : 'Free'}</div></div>${st.reschedule ? '' : '<button data-go="0">Change</button>'}</div>
         <div class="row">${ic('calendar')}<div class="grow">${T.fmtDate(st.date, 'long')}</div><button data-go="1">Change</button></div>
         <div class="row">${ic('clock')}<div class="grow">${T.fmtTime(st.start)} – ${T.fmtTime(T.toMin(st.start) + Number(s.duration))}</div><button data-go="2">Change</button></div>
-        <div class="row">${ic('users')}<div class="grow">${U.esc(d.name)}<div class="small muted">${U.esc(d.email)} · ${U.esc(d.phone)}</div></div><button data-go="3">Change</button></div>
-        ${d.message ? `<div class="row">${ic('mail')}<div class="grow small">${U.esc(d.message)}</div></div>` : ''}
+        ${st.reschedule ? (st.reschedule.was ? `<div class="row">${ic('clock')}<div class="grow small muted">Currently: ${U.esc(st.reschedule.was)}</div></div>` : '') : `<div class="row">${ic('users')}<div class="grow">${U.esc(d.name)}<div class="small muted">${U.esc(d.email)} · ${U.esc(d.phone)}</div></div><button data-go="3">Change</button></div>
+        ${d.message ? `<div class="row">${ic('mail')}<div class="grow small">${U.esc(d.message)}</div></div>` : ''}`}
       </div>
       ${bk.cancellationPolicy ? `<div class="bk-policy"><strong>Cancellation policy.</strong> ${U.esc(bk.cancellationPolicy)}</div>` : ''}
-      <p class="small muted" style="margin-top:12px">${bk.confirmation === 'auto' && st.mode === 'local' ? 'Your appointment will be confirmed straight away.' : 'This is a booking request. The business will confirm your appointment.'}</p>`;
+      <p class="small muted" style="margin-top:12px">${bk.confirmation === 'auto' && (st.mode === 'local' || st.mode === 'cloud') ? 'Your appointment will be confirmed straight away.' : st.reschedule ? 'The business will confirm your new time.' : 'This is a booking request. The business will confirm your appointment.'}</p>`;
     p.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(Number(b.dataset.go))));
   }
 
@@ -2593,7 +3227,8 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const btn = root.querySelector('#bk-next');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px"></span>Sending…';
-    setTimeout(() => {
+    if (st.mode === 'cloud') return submitCloud(btn);
+    setTimeout(async () => {
       try {
         // re-check availability at the last moment (another tab may have booked it)
         if (st.mode === 'local') store.reload();
@@ -2604,6 +3239,10 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
           mine.push({ ref: a.ref, date: a.date, start: a.start, duration: a.duration, buffer: a.buffer });
           writeCustomer(mine);
         }
+        // If automatic emails are connected on the website, email every new booking to the business owner
+        const svcName = (BE.repo.service(a.serviceId) || {}).name || '';
+        const r = await BE.integrations.email.alertOwner({ ref: a.ref, service: svcName, when: `${T.fmtDate(a.date, 'long')} at ${T.fmtTime(a.start)}`, name: a.guest.name, email: a.guest.email, phone: a.guest.phone, message: st.details.message, code: requestCode(a), status: a.status });
+        st.ownerAlerted = r.ok;
         render();
       } catch (e) {
         UI.toast(e.message, { type: 'error', duration: 5000 });
@@ -2613,33 +3252,64 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     }, 450);
   }
 
+  async function submitCloud(btn) {
+    const s = svc();
+    const d = st.details;
+    try {
+      let r;
+      if (st.reschedule) {
+        r = await Cloud.rpc('customer_reschedule', { p_id: st.reschedule.id, p_date: st.date, p_start: st.start, p_slug: Cloud.slug });
+      } else {
+        r = await Cloud.rpc('book_appointment', { p_service: st.serviceId, p_date: st.date, p_start: st.start, p_name: d.name, p_email: d.email, p_phone: d.phone, p_message: d.message || '', p_slug: Cloud.slug });
+      }
+      const p = st.profile || {};
+      const guest = st.reschedule ? { name: [p.firstName, p.lastName].filter(Boolean).join(' ') || (st.user && st.user.email), email: st.user ? st.user.email : '', phone: p.phone || '' } : { name: d.name, email: d.email, phone: d.phone };
+      st.result = { id: r.id || st.reschedule.id, ref: r.ref, status: r.status, date: st.date, start: st.start, duration: Number(s.duration), serviceId: st.serviceId, guest, createdAt: new Date().toISOString() };
+      const kind = st.reschedule ? 'rescheduled' : 'new';
+      const al = await BE.integrations.email.alertOwner({ kind, ref: r.ref, service: s.name, when: `${T.fmtDate(st.date, 'long')} at ${T.fmtTime(st.start)}`, previous: st.reschedule ? st.reschedule.was : '', name: guest.name, email: guest.email, phone: guest.phone, message: st.reschedule ? '' : d.message, code: st.reschedule ? '' : requestCode(st.result), status: r.status });
+      st.ownerAlerted = al.ok;
+      render();
+    } catch (e) {
+      UI.toast(e.message, { type: 'error', duration: 6000 });
+      if (e.code === 'SLOT') { try { await loadPublic(); } catch (er) {} st.start = null; go(2); }
+      else if (e.code === 'SERVICE') { st.serviceId = null; st.date = null; st.start = null; try { await loadPublic(); } catch (er) {} go(st.reschedule ? 1 : 0); }
+      else { btn.disabled = false; btn.innerHTML = `${st.reschedule ? 'Confirm new time' : 'Send request'}${ic('send', 'icon-sm')}`; }
+    }
+  }
+
   function renderDone() {
     const a = st.result;
     const s = BE.repo.service(a.serviceId);
     const b = store.data.settings.business;
     const confirmed = a.status === 'confirmed';
-    const code = BE.repo.encodeRequest({ ref: a.ref, serviceId: a.serviceId, date: a.date, start: a.start, name: a.guest.name, email: a.guest.email, phone: a.guest.phone, message: st.details.message, at: new Date().toISOString() });
+    const code = requestCode(a);
+    const sent = st.mode === 'remote' && st.ownerAlerted;
     const mailBody = `Hello ${b.name},\n\nI'd like to request an appointment:\n\nService: ${s.name}\nDate: ${T.fmtDate(a.date, 'long')}\nTime: ${T.fmtTime(a.start)}\nName: ${a.guest.name}\nEmail: ${a.guest.email}\nPhone: ${a.guest.phone}\n${st.details.message ? 'Message: ' + st.details.message + '\n' : ''}Reference: ${a.ref}\n\n— For BookEasy (paste into Requests › Import request code):\n${code}\n`;
     const mailto = b.email ? `mailto:${encodeURIComponent(b.email)}?subject=${encodeURIComponent(`Booking request ${a.ref} – ${s.name}`)}&body=${encodeURIComponent(mailBody)}` : '';
     root.innerHTML = `<div class="bk">${header()}<div class="card card-pad bk-done">
       <div class="tick">${ic('check')}</div>
-      <h2>${confirmed ? 'You’re booked!' : st.mode === 'remote' ? 'Almost done' : 'Request received'}</h2>
-      <p class="muted" style="margin-top:6px">${confirmed ? 'Your appointment is confirmed.' : st.mode === 'remote' ? 'Send your request to the business to complete it.' : `${U.esc(b.name)} will review your request and confirm your appointment.`}</p>
+      <h2>${st.reschedule ? (confirmed ? 'Your booking has been moved' : 'New time requested') : confirmed ? 'You’re booked!' : st.mode === 'remote' && !sent ? 'Almost done' : 'Request sent'}</h2>
+      <p class="muted" style="margin-top:6px">${confirmed ? 'Your appointment is confirmed.' : st.mode === 'remote' && !sent ? 'Send your request to the business to complete it.' : `${U.esc(b.name)} will review your request and confirm your appointment.`}</p>
       <div class="bk-ref" aria-label="Booking reference">${U.esc(a.ref)}</div>
       <div class="bk-summary" style="text-align:left">
         <div class="row">${ic('sparkles')}<div class="grow"><strong>${U.esc(s.name)}</strong></div></div>
         <div class="row">${ic('calendar')}<div class="grow">${T.fmtDate(a.date, 'long')}</div></div>
         <div class="row">${ic('clock')}<div class="grow">${T.fmtTime(a.start)} – ${T.fmtTime(T.toMin(a.start) + Number(a.duration))}</div></div>
       </div>
-      ${st.mode === 'remote' ? (mailto ? `<a class="btn btn-brand btn-lg btn-block" href="${mailto}">${ic('send', 'icon-sm')}Send request by email</a><p class="tiny muted" style="margin-top:8px">Opens your email app with the request ready to send to ${U.esc(b.email)}.</p>` : `<div class="banner banner-warn">${ic('alert')}<div class="txt">Please contact ${U.esc(b.name)}${b.phone ? ' on ' + U.esc(b.phone) : ''} and quote your reference to complete the booking.</div></div>`)
+      ${st.mode === 'remote' && !sent ? (mailto ? `<a class="btn btn-brand btn-lg btn-block" href="${mailto}">${ic('send', 'icon-sm')}Send request by email</a><p class="tiny muted" style="margin-top:8px">Opens your email app with the request ready to send to ${U.esc(b.email)}.</p>` : `<div class="banner banner-warn">${ic('alert')}<div class="txt">Please contact ${U.esc(b.name)}${b.phone ? ' on ' + U.esc(b.phone) : ''} and quote your reference to complete the booking.</div></div>`)
         + `<button class="btn btn-secondary btn-block" id="bk-copy" style="margin-top:10px">${ic('copy', 'icon-sm')}Copy request details</button>` : ''}
+      ${st.mode === 'cloud' ? (st.user ? `<a class="btn btn-brand btn-block" href="account.html" style="margin-top:6px">${ic('calendar', 'icon-sm')}View my bookings</a>` : `<div class="bk-policy" style="text-align:left;margin-top:6px"><strong>Want to manage this booking online?</strong> Create a free account with <strong>${U.esc(a.guest.email)}</strong> to see your bookings and cancel or reschedule yourself.<div style="margin-top:10px"><a class="btn btn-brand btn-sm" href="account.html?signup=1&email=${encodeURIComponent(a.guest.email)}">Create account</a></div></div>`) : ''}
       <div class="btn-row" style="justify-content:center;margin-top:12px"><button class="btn btn-secondary" id="bk-ics">${ic('calendar-plus', 'icon-sm')}Add to calendar</button><button class="btn btn-ghost" id="bk-again">Book another</button></div>
       <p class="tiny muted" style="margin-top:14px">Please keep your reference. ${confirmed ? '' : 'Your time is not guaranteed until the business confirms it.'}</p>
     </div>${brandFoot}</div>`;
-    root.querySelector('#bk-again').onclick = () => { Object.assign(st, { step: 0, serviceId: null, date: null, start: null, month: null, result: null }); render(); };
+    root.querySelector('#bk-again').onclick = () => { if (st.reschedule) { location.href = 'book.html'; return; } Object.assign(st, { step: 0, serviceId: null, date: null, start: null, month: null, result: null, ownerAlerted: false }); render(); };
     root.querySelector('#bk-ics').onclick = () => downloadIcs(a, s, b, confirmed);
     const cp = root.querySelector('#bk-copy');
     if (cp) cp.onclick = async () => UI.toast((await UI.copy(mailBody)) ? 'Copied – paste it into a message to the business.' : 'Could not copy.', { type: 'info' });
+  }
+
+  function requestCode(a) {
+    return BE.repo.encodeRequest({ ref: a.ref, serviceId: a.serviceId, date: a.date, start: a.start, name: a.guest.name, email: a.guest.email, phone: a.guest.phone, message: st.details.message, at: a.createdAt });
   }
 
   function downloadIcs(a, s, b, confirmed) {
