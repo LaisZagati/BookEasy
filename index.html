@@ -2734,7 +2734,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const ic = BE.ui.icon;
     const render = () => {
       container.innerHTML = `${intro}
-        <div class="segmented" style="width:100%;margin-bottom:16px"><button type="button" data-m="signin" class="${mode === 'signin' ? 'active' : ''}" style="flex:1">Sign in</button><button type="button" data-m="signup" class="${mode === 'signup' ? 'active' : ''}" style="flex:1">${audience === 'owner' ? 'Create owner account' : 'Create account'}</button></div>
+        <div class="segmented" style="width:100%;margin-bottom:16px"><button type="button" data-m="signin" class="${mode === 'signin' ? 'active' : ''}" style="flex:1">Sign in</button><button type="button" data-m="signup" class="${mode === 'signup' ? 'active' : ''}" style="flex:1">${audience === 'owner' ? 'Create account' : 'Create account'}</button></div>
         <form class="form" novalidate autocomplete="on">
           ${mode === 'signup' && signupFields ? `<div class="form-row cols-2">${BE.ui.field({ label: 'First name', name: 'first', required: true, attrs: 'autocomplete="given-name" maxlength="60"' })}${BE.ui.field({ label: 'Last name', name: 'last', attrs: 'autocomplete="family-name" maxlength="60"' })}</div>${BE.ui.field({ label: 'Phone', name: 'phone', type: 'tel', attrs: 'autocomplete="tel" inputmode="tel" maxlength="30"' })}` : ''}
           ${BE.ui.field({ label: 'Email', name: 'email', type: 'email', required: true, value: Cloud._lastEmail || '', attrs: 'autocomplete="email" inputmode="email"' })}
