@@ -10,7 +10,7 @@ BookEasy is an appointment management web app for small businesses, freelancers 
 
 - **`index.html`** is the business dashboard, **`book.html`** the customer booking page and **`account.html`** the customer account page. Each is a single file with all of its CSS and JavaScript inside, so there's no build step.
 - **Deploy:** upload *all* files and folders in this package to the root of a GitHub repository (or drag the folder into Vercel), then import it in Vercel with Framework "Other" and leave Build Command empty.
-- `manifest.webmanifest`, `sw.js` and `icons/` add the installable-app and offline features. `api/notify.js` adds the optional automatic emails (section 8). The pages also work without them.
+- `manifest.webmanifest`, `sw.js` and `icons/` add the installable-app and offline features. `api/notify.js` adds the optional automatic emails (section 9). The pages also work without them.
 - **Online database:** `bookeasy-config.js` connects to your Supabase project. Finish the setup in section 5 (website address, email settings, then create the owner account).
 - To try it locally, double-click `index.html`.
 
@@ -151,7 +151,7 @@ To turn it into a multi-business subscription platform:
 
 1. In `create_business` (in `supabase/schema.sql`), remove the *single-business* check so every new owner gets their own business.
 2. Give each business its own booking link. The functions already accept a business `slug`; set `businessSlug` in the config or read it from the link (e.g. `book.html?b=luma`).
-3. Add subscription billing (e.g. Stripe Checkout plus a webhook that marks the business as active).
+3. Add subscription billing, for example with Stripe.
 4. Add scheduled reminder emails with a Supabase scheduled job or a Vercel Cron job.
 
 ## 9. Messaging clients

@@ -909,6 +909,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
 .booking-body .date-badge .m { color: var(--bp); }
 .booking-body .date-badge .d { color: var(--bp); }
 
+
 </style>
   <script src="bookeasy-config.js"></script>
   <script>
@@ -2947,7 +2948,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const mem = new BE.adapters.MemoryAdapter();
     store.init(mem);
     const d = BE.defaults();
-    Object.keys(pub.settings || {}).forEach((k) => Object.assign(d.settings[k], pub.settings[k]));
+    Object.keys(pub.settings || {}).forEach((k) => { if (d.settings[k]) Object.assign(d.settings[k], pub.settings[k]); });
     d.services = pub.services || [];
     store.data = d;
     const ap = d.settings.appearance;

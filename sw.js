@@ -1,5 +1,5 @@
 /* BookEasy service worker – offline-first app shell. Bump VERSION after each deploy. */
-const VERSION = 'bookeasy-v1.1.1';
+const VERSION = 'bookeasy-v1.1.2';
 const SHELL = [
   './', './index.html', './book.html', './account.html', './manifest.webmanifest', './manifest-booking.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
