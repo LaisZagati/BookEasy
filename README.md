@@ -76,8 +76,10 @@ Other static hosts (Netlify, GitHub Pages, Cloudflare Pages, normal web hosting)
 
 ## 5. Online database, owner login and customer accounts (Supabase)
 
-When `bookeasy-config.js` contains a Supabase URL and publishable key, BookEasy switches to **online mode**:
+When `bookeasy-config.js` contains a Supabase URL and publishable key, BookEasy switches to **online mode**. Online mode is **multi-business**: any number of businesses can create their own owner account on the same website, and each one only ever sees its own clients, services and appointments.
 
+- **One account per business:** each owner signs up on the dashboard (`index.html`), chooses *Explore with sample data* or *Start with my business*, and gets a private space. The database's security rules (RLS) make sure an owner can never read or change another business's data.
+- **Each business has its own links:** `book.html?b=<link-name>` for booking and `account.html?b=<link-name>` for customer accounts. The link name is created from the business name and can be changed in *Settings › Booking page › Link name*. Copy the full links from there.
 - **Owner login:** the dashboard asks you to sign in. Your data is saved in the database and syncs across your phone, laptop and tablet.
 - **Live bookings:** bookings from any device appear in your dashboard straight away, with no request codes or `booking-config.json`.
 - **Customer accounts (`account.html`):** customers sign up or sign in (with a password or an email link). They can see upcoming and past bookings, book again with their details already filled in, cancel or reschedule online, and update their details.
@@ -104,8 +106,9 @@ The Supabase project **BookEasy** (region Paris) is ready, and `bookeasy-config.
    - Username: `resend`
    - Password: a Resend API key
    - Sender email: an address on your verified domain
-5. **Open your website and create the owner account.** The **first** account created becomes the business owner, and anyone who signs up after that is treated as a customer. Choose *Explore with sample data* or *Start with my business*.
-6. **Share your links:** the booking page is `/book.html` and the customer account page is `/account.html`. Both links are also in *Settings › Booking page*.
+5. **Open your website and create your owner account** (*Create owner account*). Choose *Explore with sample data* or *Start with my business*. Every other business does the same with their own email: each gets its own private space.
+6. **Share your links:** copy your booking link and customer account link from *Settings › Booking page*. They end in `?b=<your link name>`, which tells the page which business to show. A plain `/book.html` with no link name only works while there is just one business; otherwise it asks the customer to use the business's link.
+7. **Customers** sign up on the account page they reach from a business's link. One customer account can book with several businesses; each business only sees its own bookings.
 
 Moving data from the browser-only version: export a backup from the old version (*Settings › Data management › Full backup*), then restore it in online mode. It's uploaded to the database.
 
@@ -139,20 +142,19 @@ BookEasy saves everything in the browser's **localStorage**, on the device where
 - **Demo content:** `BE.demo.build()` in `js/core.js`.
 - **Branding text** ("Created by Digital Studio Co.") is in `js/app.js`, `js/booking.js` and this README.
 
-## 8. Growing into a SaaS
+## 8. Running it for many businesses (SaaS)
 
-The online mode is already built for growth:
+Online mode already works for many businesses (section 5):
 
-- Every database row carries a `business_id`, and all security rules are per business.
-- The dashboard talks to storage through an adapter (`BE.store` with `CloudAdapter` in `js/cloud.js`), so the screens don't depend on where data lives.
-- Booking, rescheduling and cancelling already run as server functions, the place to add payments or extra rules later.
+- Every database row carries a `business_id`, and all security rules are per business. Owners can only reach their own data, and customers only their own bookings.
+- `create_business` gives each new owner one business with a unique link name; `set_business_slug` lets them change it.
+- Home-screen apps: when a customer adds a business's booking page to their phone, the small file `api/manifest.js` makes the icon open that business's page.
 
-To turn it into a multi-business subscription platform:
+Still to add if you charge for it:
 
-1. In `create_business` (in `supabase/schema.sql`), remove the *single-business* check so every new owner gets their own business.
-2. Give each business its own booking link. The functions already accept a business `slug`; set `businessSlug` in the config or read it from the link (e.g. `book.html?b=luma`).
-3. Add subscription billing, for example with Stripe.
-4. Add scheduled reminder emails with a Supabase scheduled job or a Vercel Cron job.
+1. Subscription billing (for example Stripe), and a way to switch off a business that stops paying.
+2. Terms of use and a privacy policy: you host your users' customer data, so you are responsible for it (e.g. GDPR).
+3. Scheduled reminder emails with a Supabase scheduled job or a Vercel Cron job.
 
 ## 9. Messaging clients
 
@@ -174,6 +176,17 @@ With this set up, clients are emailed automatically when you confirm, cancel, de
 3. **Create an API key** in Resend → *API Keys*. Copy it, but **never** put it in the app files or paste it into chats.
 4. In **Vercel → your project → Settings → Environment Variables**, add:
 
+   **With the online database (several businesses):**
+
+   | Name | Value |
+   |---|---|
+   | `RESEND_API_KEY` | your Resend key (starts with `re_`) |
+   | `EMAIL_FROM` | e.g. `BookEasy <bookings@yourdomain.com>` (must use the verified domain) |
+   | `SUPABASE_URL` | your Supabase Project URL (same as in `bookeasy-config.js`) |
+   | `SUPABASE_PUBLISHABLE_KEY` | your Supabase publishable key (same as in `bookeasy-config.js`) |
+
+   **Without the database (browser-only, one business):**
+
    | Name | Value |
    |---|---|
    | `RESEND_API_KEY` | your Resend key (starts with `re_`) |
@@ -182,12 +195,14 @@ With this set up, clients are emailed automatically when you confirm, cancel, de
    | `OWNER_EMAIL` | where online booking requests should be emailed to you |
 
 5. **Redeploy** (Vercel → *Deployments* → ⋯ → *Redeploy*), so the new variables are used.
-6. In BookEasy, go to **Settings › Notifications › Automatic emails**. Paste your `NOTIFY_TOKEN` as the **Dashboard send key**, turn on **Email clients automatically**, save, and press **Send test email**. The status badge shows *Connected* when everything works.
+6. In BookEasy, go to **Settings › Notifications › Automatic emails**, turn on **Email clients automatically**, save, and press **Send test email**. With the database, no key is needed: each owner is recognised by their sign-in. Without it, first paste your `NOTIFY_TOKEN` as the **Dashboard send key**. The status badge shows *Connected* when everything works.
+
+Each business's emails show its own name as the sender name (e.g. *Bella Nails <bookings@yourdomain.com>*), with replies going to the business's email. Booking alerts go to the email in each business's *Business profile* (or their login email if that's empty).
 
 Security notes:
 - The Resend key lives only in Vercel. The app never sees it.
-- Client emails can only be sent with the send key, so strangers can't use your function to send email.
-- The public booking page can only email **you** (`OWNER_EMAIL`), never other addresses.
+- With the database, a signed-in owner can only email **their own clients** (and themselves). Strangers can't use your function to send email.
+- The public booking page can only alert the business the booking was made with, and only for a booking made or changed in the last 20 minutes.
 
 ### What's still not automatic
 

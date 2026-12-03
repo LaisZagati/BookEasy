@@ -1937,7 +1937,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
   };
   M.hasCountryCode = (phone) => M.intlPhone(phone).startsWith('+');
   M.bookingUrl = () => {
-    try { return /^https?:$/.test(location.protocol) ? new URL('book.html', location.href).href : ''; } catch (e) { return ''; }
+    try { return /^https?:$/.test(location.protocol) ? (BE.cloud && BE.cloud.publicUrl ? BE.cloud.publicUrl('book.html') : new URL('book.html', location.href).href) : ''; } catch (e) { return ''; }
   };
   /** Build the subject + text for an event. */
   M.build = (event, a) => {
@@ -2003,30 +2003,36 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
         } catch (e) { this.status = { unavailable: true, reason: 'missing' }; }
         return this.status;
       },
-      /** Server connected AND this dashboard has the send key. */
-      isConfigured() { return !!(this.status && this.status.configured && D().settings.integrations.notifyKey); },
+      /** Online accounts: the server checks who is signed in (no send key needed). */
+      usesAccounts() { return !!(this.status && this.status.accounts && BE.cloud && BE.cloud.enabled && BE.cloud.client); },
+      /** Server connected AND this dashboard can prove it may send. */
+      isConfigured() { return !!(this.status && this.status.configured && (this.usesAccounts() || D().settings.integrations.notifyKey)); },
       /** Automatic client emails are switched on and ready. */
       isAuto() { return this.isConfigured() && !!D().settings.notifications.autoEmail; },
       async send({ to, subject, text }) {
         if (!this.isConfigured()) return { ok: false, reason: 'Automatic email is not connected.' };
         const b = D().settings.business;
+        const headers = { 'Content-Type': 'application/json' };
+        if (this.usesAccounts()) {
+          try { const { data } = await BE.cloud.client.auth.getSession(); if (data && data.session) headers.Authorization = 'Bearer ' + data.session.access_token; } catch (e) {}
+        } else headers['x-bookeasy-key'] = D().settings.integrations.notifyKey;
         try {
           const res = await fetch(apiUrl(), {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-bookeasy-key': D().settings.integrations.notifyKey },
+            method: 'POST', headers,
             body: JSON.stringify({ type: 'client', to, subject, text, fromName: b.name, replyTo: b.email }),
           });
           const j = await res.json().catch(() => ({}));
           return res.ok && j.ok ? { ok: true } : { ok: false, reason: j.error || `Email failed (${res.status}).` };
         } catch (e) { return { ok: false, reason: 'Could not reach the email service. Check your connection.' }; }
       },
-      /** Public booking page → alert the owner (fixed recipient set on the server). */
+      /** Public booking page → alert the business (the server looks up where to send it). */
       async alertOwner(request) {
         const url = apiUrl();
         if (!url) return { ok: false };
         try {
           const st = await this.check();
           if (!st.ownerAlerts) return { ok: false };
-          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'owner-request', request }) });
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'owner-request', slug: (BE.cloud && BE.cloud.enabled && BE.cloud.slug) || '', request }) });
           const j = await res.json().catch(() => ({}));
           return { ok: res.ok && !!j.ok };
         } catch (e) { return { ok: false }; }
@@ -2505,13 +2511,56 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
   const cfg = global.BOOKEASY_CONFIG || {};
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
 
+  /* Which business a public page (book.html / account.html) is for.
+     Every business has its own link: book.html?b=<link-name>. */
+  const cleanSlug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+  const isPublicPage = /(book|account)\.html$/i.test(location.pathname) || !!document.getElementById('book') || !!document.getElementById('account');
+  let urlSlug = '';
+  try { urlSlug = cleanSlug(new URLSearchParams(location.search).get('b')); } catch (e) {}
+  let rememberedSlug = '';
+  if (isPublicPage) {
+    try {
+      if (urlSlug) localStorage.setItem('bookeasy-slug', urlSlug);
+      else rememberedSlug = cleanSlug(localStorage.getItem('bookeasy-slug'));
+    } catch (e) {}
+  }
+
   const Cloud = (BE.cloud = {
     enabled: !!(cfg.supabaseUrl && cfg.supabaseKey),
-    slug: cfg.businessSlug || null,
+    slug: urlSlug || cleanSlug(cfg.businessSlug) || rememberedSlug || null,
+    urlSlug: urlSlug || null,
+    ownSlug: null, // the signed-in owner's own booking link name
     client: null,
     businessId: null,
     adapter: null,
   });
+  Cloud.cleanSlug = cleanSlug;
+  /** Link to another public page of the same business, e.g. Cloud.link('account.html', { signup: 1 }). */
+  Cloud.link = (page, params) => {
+    const q = new URLSearchParams();
+    if (Cloud.enabled && Cloud.slug) q.set('b', Cloud.slug);
+    Object.entries(params || {}).forEach(([k, v]) => { if (v != null && v !== '') q.set(k, v); });
+    const s = q.toString();
+    return page + (s ? '?' + s : '');
+  };
+  /** Full public link for the signed-in owner's business (booking page, account page). */
+  Cloud.publicUrl = (page) => {
+    const u = new URL(page, location.href);
+    u.search = ''; u.hash = '';
+    if (Cloud.enabled && Cloud.ownSlug) u.searchParams.set('b', Cloud.ownSlug);
+    return u.href;
+  };
+  Cloud.publicPath = (page) => (Cloud.enabled && Cloud.ownSlug ? `${page}?b=${encodeURIComponent(Cloud.ownSlug)}` : page);
+  /** Point the home-screen app (manifest) at this business's booking page. */
+  Cloud.useBusinessManifest = (name) => {
+    if (!Cloud.enabled || !Cloud.slug || !/^https?:$/.test(location.protocol)) return;
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return;
+    const q = new URLSearchParams({ b: Cloud.slug });
+    if (name) q.set('n', String(name).slice(0, 40));
+    if (/account\.html$/i.test(location.pathname)) q.set('p', 'account');
+    link.href = 'api/manifest?' + q.toString();
+  };
 
   /* ---------------------------------------------------------------- SDK */
   Cloud.loadSdk = () =>
@@ -2548,7 +2597,11 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const { data } = await Cloud.client.auth.getSession();
     return data.session;
   };
-  Cloud.pageUrl = (page) => new URL(page, location.href).href.split('#')[0].split('?')[0];
+  Cloud.pageUrl = (page) => {
+    const u = new URL(new URL(page, location.href).href.split('#')[0].split('?')[0]);
+    if (isPublicPage && Cloud.slug && /(book|account)\.html$/i.test(u.pathname)) u.searchParams.set('b', Cloud.slug);
+    return u.href;
+  };
 
   /* ---------------------------------------------------------------- Row mapping */
   const toRec = {
@@ -2590,6 +2643,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       if (error) throw Cloud.friendly(error);
       if (!biz) return null;
       Cloud.businessId = biz.id;
+      Cloud.ownSlug = biz.slug;
       const [s, c, a] = await Promise.all(COLLS.map((t) => fetchAllRows(t, biz.id)));
       const pd = biz.private_data || {};
       const data = {
@@ -2757,13 +2811,14 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       return;
     }
     if (!data) {
-      // No business for this account: either first-time setup, or a customer account
+      // No business for this account. If they arrived from a business's link (?b=…) they are a customer;
+      // otherwise this is a new business owner setting up.
       let pub = null;
-      try { pub = await Cloud.rpc('get_public_business', { p_slug: Cloud.slug }); } catch (e) {}
+      if (Cloud.urlSlug) { try { pub = await Cloud.rpc('get_public_business', { p_slug: Cloud.urlSlug }); } catch (e) {} }
       if (pub) {
         root.innerHTML = authShell(`<h2 class="display" style="font-size:24px;margin-bottom:8px">This is a customer account</h2>
           <p class="muted" style="margin-bottom:18px">${U.esc(session.user.email)} isn't the owner of ${U.esc((pub.settings.business || {}).name || 'this business')}. Customers can manage their bookings on the account page.</p>
-          <a class="btn btn-primary btn-block" href="account.html">Go to my bookings</a>
+          <a class="btn btn-primary btn-block" href="account.html?b=${encodeURIComponent(pub.slug)}">Go to my bookings</a>
           <button class="btn btn-ghost btn-block" style="margin-top:8px" id="au-out">Sign out</button>`);
         root.querySelector('#au-out').onclick = async () => { await Cloud.client.auth.signOut(); location.reload(); };
         return;
@@ -2780,8 +2835,8 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const root = document.getElementById('app');
     root.innerHTML = `<div class="onboard"><div class="onboard-card view-enter">
       <img class="logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM2QjNDNjYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjNEEyNTQ1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJCMTIyOSIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZ2xvdyIgY3g9IjAuODUiIGN5PSIwLjEyIiByPSIwLjYiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMC41NSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGMDhBNkMiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTYiIGZpbGw9InVybCgjZykiLz4KICA8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExNiIgZmlsbD0idXJsKCNnbG93KSIvPgogIDxyZWN0IHg9IjEyMCIgeT0iMTQwIiB3aWR0aD0iMjcyIiBoZWlnaHQ9IjI0NCIgcng9IjQ4IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZERjkiIHN0cm9rZS13aWR0aD0iMjgiLz4KICA8cGF0aCBkPSJNMTIwIDIxNGgyNzIiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIvPgogIDxwYXRoIGQ9Ik0xOTAgMTEydjYwTTMyMiAxMTJ2NjAiIHN0cm9rZT0iI0ZGRkRGOSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPHBhdGggZD0iTTE5NiAyOTZsNDAgMzggODItODYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0YwOEE2QyIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=" alt="" onerror="this.style.display='none'">
-      <h1>Welcome</h1><div class="tag">You're the owner of this BookEasy</div>
-      <p class="lead">Signed in as <strong>${U.esc(session.user.email)}</strong>. Your data will be saved online and synced across your devices. How would you like to begin?</p>
+      <h1>Welcome</h1><div class="tag">Set up your business</div>
+      <p class="lead">Signed in as <strong>${U.esc(session.user.email)}</strong>. Your business gets its own private space and booking link – only you can see your clients and appointments. Your data is saved online and synced across your devices. How would you like to begin?</p>
       <div class="onboard-options">
         <button class="onboard-opt" data-act="demo"><div class="ic">${BE.ui.icon('sparkles', 'icon-lg')}</div><div><div class="t">Explore with sample data</div><div class="s">A demo studio with clients, services and appointments. Clear it any time.</div></div></button>
         <button class="onboard-opt alt" data-act="fresh"><div class="ic">${BE.ui.icon('building', 'icon-lg')}</div><div><div class="t">Start with my business</div><div class="s">Begin with a clean slate.</div></div></button>
@@ -2794,6 +2849,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       if (!data.settings.business.email) data.settings.business.email = session.user.email;
       try {
         Cloud.businessId = await Cloud.rpc('create_business', { p_settings: data.settings, p_availability: data.availability });
+        try { const { data: bz } = await Cloud.client.from('businesses').select('slug').eq('id', Cloud.businessId).maybeSingle(); Cloud.ownSlug = bz ? bz.slug : null; } catch (e) {}
       } catch (e) {
         BE.ui.toast(e.message, { type: 'error', duration: 7000 });
         root.querySelectorAll('[data-act]').forEach((x) => (x.disabled = false));
@@ -2941,9 +2997,12 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       return;
     }
     if (!pub) {
-      root.innerHTML = `<div class="bk">${UI.empty({ icon: 'calendar', title: 'Not set up yet', text: 'This business hasn’t finished setting up online booking.' })}</div>`;
+      root.innerHTML = `<div class="bk">${UI.empty({ icon: 'calendar', title: Cloud.slug ? 'Business not found' : 'Please use your business’s link', text: Cloud.slug ? 'This booking link doesn’t exist. Please check the link you received from the business.' : 'Open the booking link you received from the business you booked with.' })}</div>`;
       return;
     }
+    Cloud.slug = pub.slug;
+    try { localStorage.setItem('bookeasy-slug', pub.slug); } catch (e) {}
+    Cloud.useBusinessManifest((pub.settings && pub.settings.business && pub.settings.business.name) || '');
     // Use the public business info for formatting (timezone, currency) and branding
     const mem = new BE.adapters.MemoryAdapter();
     store.init(mem);
@@ -2978,7 +3037,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     const q = new URLSearchParams(location.search);
     if (q.get('email')) Cloud._lastEmail = q.get('email');
     root.innerHTML = `<div class="bk" style="max-width:480px">${header()}<div class="card card-pad" id="au"></div>
-      <p class="small muted" style="text-align:center;margin-top:14px">No account needed to book – <a href="book.html">book as a guest</a>.</p>${foot}</div>`;
+      <p class="small muted" style="text-align:center;margin-top:14px">No account needed to book – <a href="${Cloud.link('book.html')}">book as a guest</a>.</p>${foot}</div>`;
     Cloud.authForm(root.querySelector('#au'), {
       mode: q.get('signup') ? 'signup' : 'signin', audience: 'customer', signupFields: true, redirect: Cloud.pageUrl('account.html'),
       intro: '<p class="muted small" style="margin-bottom:14px">Sign in to see your bookings, book again faster, and cancel or reschedule online.</p>',
@@ -3031,7 +3090,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
       <div class="bk-acct">${ic('users', 'icon-sm')}<span>Signed in as <strong>${U.esc(session.user.email)}</strong></span><a href="#" id="ac-out">Sign out</a></div>
       ${header()}
       ${p.isOwner ? `<div class="banner banner-info">${ic('info')}<div class="txt">You're the business owner. <a href="index.html">Open your dashboard</a> to manage all appointments.</div></div>` : ''}
-      <a class="btn btn-brand btn-lg btn-block" href="book.html">${ic('calendar-plus', 'icon-sm')}Book a new appointment</a>
+      <a class="btn btn-brand btn-lg btn-block" href="${Cloud.link('book.html')}">${ic('calendar-plus', 'icon-sm')}Book a new appointment</a>
       <h2 class="acct-h">Upcoming</h2>
       <div class="stack" style="gap:10px">${upcoming.length ? upcoming.map((x) => bookingCard(x, true)).join('') : `<div class="card">${UI.empty({ compact: true, icon: 'calendar', title: 'No upcoming bookings', text: 'Your next appointment will appear here.' })}</div>`}</div>
       ${past.length ? `<h2 class="acct-h">Past & cancelled</h2><div class="stack" style="gap:10px">${past.slice(0, 20).map((x) => bookingCard(x, false)).join('')}</div>` : ''}
@@ -3064,7 +3123,7 @@ input[type='color'].input { padding: 4px; height: 44px; width: 64px; cursor: poi
     };
     root.querySelectorAll('[data-resched]').forEach((btn) => (btn.onclick = () => {
       const q = new URLSearchParams({ reschedule: btn.dataset.resched, service: btn.dataset.svc, ref: btn.dataset.ref, was: btn.dataset.was });
-      location.href = 'book.html?' + q.toString();
+      location.href = Cloud.link('book.html', Object.fromEntries(q));
     }));
     root.querySelectorAll('[data-cancel]').forEach((btn) => (btn.onclick = () => cancelFlow(bookings.find((x) => x.id === btn.dataset.cancel))));
     root.querySelectorAll('[data-ics]').forEach((btn) => (btn.onclick = () => ics(bookings.find((x) => x.id === btn.dataset.ics))));

@@ -5,8 +5,10 @@
 -- server functions used by the booking page and customer accounts, and
 -- enables live updates for the owner dashboard.
 --
--- Single business per project. Every row carries business_id so the same
--- schema can later grow into a multi-business SaaS (see create_business).
+-- Multi-business: anyone can create an owner account and set up their own
+-- business. Every row carries business_id and the security rules (RLS) only
+-- ever show an owner their own business. Each business gets its own booking
+-- link (book.html?b=<slug>). Safe to run again on an existing project.
 -- ==========================================================================
 create extension if not exists pgcrypto;
 
@@ -22,6 +24,9 @@ create table if not exists public.businesses (
   updated_at timestamptz not null default now()
 );
 create index if not exists businesses_owner_id_idx on public.businesses(owner_id);
+do $$ begin
+  alter table public.businesses add constraint businesses_slug_format check (slug ~ '^[a-z0-9][a-z0-9-]{1,39}$');
+exception when duplicate_object then null; end $$;
 
 create table if not exists public.services (
   business_id uuid not null references public.businesses(id) on delete cascade,
@@ -113,7 +118,18 @@ create trigger appointments_no_overlap before insert or update on public.appoint
 CREATE OR REPLACE FUNCTION public.be_business(p_slug text)
  RETURNS businesses LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
 AS $function$
-  select * from public.businesses where (p_slug is null or slug = p_slug) order by created_at limit 1
+  -- With a slug: that business. Without one: only when the project has exactly one business.
+  select * from public.businesses
+  where case when coalesce(p_slug, '') = '' then (select count(*) from public.businesses) = 1 else slug = lower(trim(p_slug)) end
+  order by created_at limit 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.be_slugify(p text)
+ RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO 'public'
+AS $function$
+  select left(trim(both '-' from regexp_replace(lower(translate(coalesce(p, ''),
+    'áàâãäåçéèêëíìîïñóòôõöúùûüýÿÁÀÂÃÄÅÇÉÈÊËÍÌÎÏÑÓÒÔÕÖÚÙÛÜÝ',
+    'aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY')), '[^a-z0-9]+', '-', 'g')), 30)
 $function$;
 
 CREATE OR REPLACE FUNCTION public.be_confirmed_email()
@@ -187,6 +203,7 @@ declare b public.businesses; a public.appointments; tz text; notice int;
 begin
   if auth.uid() is null then raise exception 'BE_AUTH: Please sign in.'; end if;
   b := public.be_business(p_slug);
+  if b.id is null then raise exception 'BE_SETUP: Please open the booking link you received from the business.'; end if;
   select * into a from public.appointments where business_id = b.id and id = p_id;
   if a.id is null or not public.be_customer_owns(a) then raise exception 'BE_NOTFOUND: Booking not found.'; end if;
   if a.status not in ('pending','confirmed') then raise exception 'BE_STATE: This booking can no longer be changed.'; end if;
@@ -240,17 +257,54 @@ end $function$;
 CREATE OR REPLACE FUNCTION public.create_business(p_settings jsonb, p_availability jsonb)
  RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
 AS $function$
-declare bid uuid;
+declare bid uuid; base text; sl text;
 begin
   if auth.uid() is null then raise exception 'BE_AUTH: Please sign in first.'; end if;
   select id into bid from public.businesses where owner_id = auth.uid() limit 1;
-  if bid is not null then return bid; end if;
-  -- Single-business mode: only the first account becomes the owner. Remove this check for multi-business SaaS.
-  if exists (select 1 from public.businesses) then
-    raise exception 'BE_SINGLE: This BookEasy already has an owner. Use the customer account page instead.';
-  end if;
-  insert into public.businesses (owner_id, settings, availability) values (auth.uid(), coalesce(p_settings, '{}'::jsonb), coalesce(p_availability, '{}'::jsonb)) returning id into bid;
+  if bid is not null then return bid; end if;   -- one business per owner account
+  base := public.be_slugify(p_settings->'business'->>'name');
+  if length(base) < 3 or base in ('my-business', 'business') then base := 'studio'; end if;
+  sl := base;
+  while exists (select 1 from public.businesses where slug = sl) loop
+    sl := base || '-' || substr(md5(random()::text), 1, 4);
+  end loop;
+  insert into public.businesses (owner_id, slug, settings, availability) values (auth.uid(), sl, coalesce(p_settings, '{}'::jsonb), coalesce(p_availability, '{}'::jsonb)) returning id into bid;
   return bid;
+end $function$;
+
+-- Owner changes their booking link name (book.html?b=<slug>)
+CREATE OR REPLACE FUNCTION public.set_business_slug(p_slug text)
+ RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+declare sl text := public.be_slugify(p_slug); bid uuid;
+begin
+  if auth.uid() is null then raise exception 'BE_AUTH: Please sign in first.'; end if;
+  select id into bid from public.businesses where owner_id = auth.uid() limit 1;
+  if bid is null then raise exception 'BE_SETUP: Set up your business first.'; end if;
+  if length(sl) < 3 then raise exception 'BE_INPUT: Use at least 3 letters or numbers.'; end if;
+  if sl in ('admin','api','app','book','booking','account','login','signup','www','help','support','bookeasy','icons') then
+    raise exception 'BE_INPUT: That name is reserved. Please choose another one.';
+  end if;
+  if exists (select 1 from public.businesses where slug = sl and id <> bid) then
+    raise exception 'BE_TAKEN: That link name is already taken. Please choose another one.';
+  end if;
+  update public.businesses set slug = sl, updated_at = now() where id = bid;
+  return sl;
+end $function$;
+
+-- Used by the email function (api/notify.js) to find where to send a booking
+-- alert. Only answers for a booking made or changed in the last 20 minutes.
+CREATE OR REPLACE FUNCTION public.be_alert_target(p_slug text, p_ref text)
+ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'auth'
+AS $function$
+declare b public.businesses; em text;
+begin
+  b := public.be_business(p_slug);
+  if b.id is null or coalesce(p_ref, '') = '' then return null; end if;
+  if not exists (select 1 from public.appointments where business_id = b.id and ref = p_ref and updated_at > now() - interval '20 minutes') then return null; end if;
+  em := nullif(trim(b.settings->'business'->>'email'), '');
+  if em is null then select email into em from auth.users where id = b.owner_id; end if;
+  return jsonb_build_object('email', em, 'name', coalesce(nullif(b.settings->'business'->>'name', ''), 'BookEasy'));
 end $function$;
 
 -- -------------------------------------------------------------- Public booking page
@@ -349,6 +403,7 @@ begin
   if length(trim(coalesce(p_first, ''))) < 1 or length(p_first) > 60 or length(coalesce(p_last, '')) > 60 then raise exception 'BE_INPUT: Please enter your name.'; end if;
   if coalesce(p_phone, '') <> '' and (length(regexp_replace(p_phone, '\D', '', 'g')) < 7 or length(p_phone) > 30) then raise exception 'BE_INPUT: Please enter a valid phone number.'; end if;
   b := public.be_business(p_slug);
+  if b.id is null then raise exception 'BE_SETUP: Please open the booking link you received from the business.'; end if;
   cid := public.be_customer_client(b.id, p_first, p_last, p_phone);
   update public.clients set data = data || jsonb_build_object('firstName', trim(p_first), 'lastName', trim(coalesce(p_last, '')), 'phone', trim(coalesce(p_phone, ''))), updated_at = now()
     where business_id = b.id and id = cid;
@@ -442,6 +497,8 @@ grant execute on function public.be_is_owner(uuid) to authenticated;
 grant execute on function public.get_public_business(text) to anon, authenticated;
 grant execute on function public.book_appointment(text, date, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.create_business(jsonb, jsonb) to authenticated;
+grant execute on function public.set_business_slug(text) to authenticated;
+grant execute on function public.be_alert_target(text, text) to anon, authenticated;
 grant execute on function public.customer_profile(text) to authenticated;
 grant execute on function public.customer_update_profile(text, text, text, text) to authenticated;
 grant execute on function public.my_bookings(text) to authenticated;
